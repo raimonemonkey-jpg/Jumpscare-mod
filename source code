@@ -1,0 +1,125 @@
+using BepInEx;
+using UnityEngine;
+using UnityEngine.UI;
+using System.Collections;
+
+namespace JumpscareMod
+{
+    [BepInPlugin("com.jumpscare.mod", "Jumpscare", "1.0.0")]
+    public class JumpscarePlugin : BaseUnityPlugin
+    {
+        private bool _jumpscareTriggered = false;
+
+        private void Awake()
+        {
+            Logger.LogInfo("Jumpscare mod loading...");
+        }
+
+        private void Start()
+        {
+            if (!_jumpscareTriggered)
+            {
+                _jumpscareTriggered = true;
+                Logger.LogInfo("JUMPSCARE ACTIVATED!");
+                StartCoroutine(TriggerJumpscare());
+            }
+        }
+
+        private IEnumerator TriggerJumpscare()
+        {
+            // Create Canvas for fullscreen effect
+            var canvasGO = new GameObject("JumpscareCanvas");
+            var canvas = canvasGO.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            
+            var canvasScaler = canvasGO.AddComponent<CanvasScaler>();
+            canvasScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+
+            // Create black screen first
+            var blackPanel = new GameObject("BlackPanel");
+            blackPanel.transform.SetParent(canvas.transform, false);
+            var blackImage = blackPanel.AddComponent<Image>();
+            blackImage.color = Color.black;
+
+            var blackRect = blackPanel.GetComponent<RectTransform>();
+            blackRect.anchorMin = Vector2.zero;
+            blackRect.anchorMax = Vector2.one;
+            blackRect.offsetMin = Vector2.zero;
+            blackRect.offsetMax = Vector2.zero;
+
+            // Brief wait
+            yield return new WaitForSeconds(0.5f);
+
+            // Flash red - jumpscare!
+            blackImage.color = new Color(1f, 0f, 0f, 1f); // BRIGHT RED
+
+            // Add text
+            var textGO = new GameObject("ScareText");
+            textGO.transform.SetParent(blackPanel.transform, false);
+            var text = textGO.AddComponent<Text>();
+            text.text = "GET OUT!";
+            text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            text.fontSize = 100;
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = Color.white;
+
+            var textRect = textGO.GetComponent<RectTransform>();
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+
+            // Play scream sound (simulate with AudioSource)
+            var audioGO = new GameObject("ScreamAudio");
+            var audioSource = audioGO.AddComponent<AudioSource>();
+            audioSource.clip = CreateScreamAudio();
+            audioSource.volume = 1f;
+            audioSource.Play();
+
+            // Show for short time
+            yield return new WaitForSeconds(1.5f);
+
+            // Fade out
+            for (float t = 0; t < 1f; t += Time.deltaTime / 0.5f)
+            {
+                blackImage.color = new Color(1f, 0f, 0f, 1f - t);
+                text.color = new Color(1f, 1f, 1f, 1f - t);
+                yield return null;
+            }
+
+            // Destroy canvas
+            Destroy(canvasGO);
+            Destroy(audioGO);
+
+            Logger.LogInfo("Jumpscare complete!");
+        }
+
+        private AudioClip CreateScreamAudio()
+        {
+            // Create a synthetic scream-like noise using audio samples
+            int sampleRate = 44100;
+            int samples = sampleRate * 2; // 2 seconds
+            AudioClip clip = AudioClip.Create("Scream", samples, 1, sampleRate, false);
+
+            float[] data = new float[samples];
+
+            // Create a harsh, disturbing noise pattern
+            for (int i = 0; i < samples; i++)
+            {
+                float t = (float)i / sampleRate;
+                
+                // Combine multiple frequencies for disturbing effect
+                float freq1 = Mathf.Sin(2f * Mathf.PI * 880f * t) * 0.3f; // High frequency
+                float freq2 = Mathf.Sin(2f * Mathf.PI * 440f * t) * 0.3f; // Medium frequency
+                float noise = Random.Range(-0.3f, 0.3f); // Random noise
+                
+                // Modulate volume for "screaming" effect
+                float envelope = Mathf.Sin(Mathf.PI * t / 2f);
+                
+                data[i] = (freq1 + freq2 + noise) * envelope * 0.9f;
+            }
+
+            clip.SetData(data, 0);
+            return clip;
+        }
+    }
+}
